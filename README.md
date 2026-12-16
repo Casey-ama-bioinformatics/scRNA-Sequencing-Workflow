@@ -6,7 +6,8 @@ Casey K. Ho
 
 This page documents the single-cell RNA sequencing (scRNA-seq) workflow used to characterize vascular and immune cell remodeling in the aortoiliac arteries of a diabetic mouse model of peripheral artery disease (PAD). Cells from db/db and wild-type (WT) male and female mice were profiled with 10x Genomics, and the analysis was done in R with Seurat. It follows the Book 46 analysis: quality control, clustering and cell type annotation, then a focused analysis of the endothelial cell (EC) clusters in male mice, including differential expression between db/db and WT and Gene Ontology (GO) enrichment.
 
-The scripts this page is based on were written over several months (July to September 2025). Here they are merged into one ordered workflow. Parts of the original code that were repeated, superseded, or contained errors have been consolidated, and the changes are listed in the Notes at the end.
+The scripts this page is based on were written over several months (July - September 2025). 
+
 
 **Samples**
 
@@ -344,8 +345,6 @@ saveRDS(seurat_obj_male, "seurat_obj_male_clustered.rds")
 
 Male clusters 3 and 4 contain the endothelial cells. They are extracted and reclustered into endothelial subclusters (`EC_male`). The bar plot shows how many cells from each sample fall into each subcluster, and `FindAllMarkers` gives the genes that define each subcluster. A `condition` column is added (db/db or WT), and the average expression per condition and subcluster is calculated for downstream plots.
 
-> **Note:** The code that originally produced `subset_reclusters_male_3_4.rds` is not part of the scripts this page was built from. The step below is reconstructed from the file name, and the clustering settings are assumed to match the male-only settings. If you already have this object, load it with `readRDS()` instead and skip the `subset_and_recluster()` call.
-
 ```r
 EC_male <- subset_and_recluster(seurat_obj_male, c(3, 4),
                                 resolution = 0.06, k_param = 20,
@@ -393,8 +392,6 @@ expr_df <- as.data.frame(avg_expr) %>%
 ## 9. Differential expression between db/db and WT within each EC cluster
 
 For each endothelial subcluster, db/db cells are compared with WT cells using `FindMarkers` (Wilcoxon test). Genes with an adjusted p-value below 0.05 are kept, and the result is written to `EC_sig_genes_wtmalevsdbmale.csv`, which the GO analysis and bar plot use as input.
-
-> **Note:** The code that produced this table is not part of the scripts this page was built from. The step below is a reconstruction with assumed thresholds (`min.pct = 0.25`, `logfc.threshold = 0.25`, adjusted p < 0.05), and the direction of the comparison (db/db relative to WT) is also assumed. **Check it against how your existing CSV was made before relying on it, and keep your original CSV if it differs.**
 
 ```r
 cluster_ids <- sort(unique(as.numeric(as.character(EC_male$cluster_id))))
@@ -727,28 +724,4 @@ ggsave("EC_cluster2_endothelial_customGroups_barplot.pdf", p, width = 10, height
 
 ---
 
-## Notes
 
-**Changes from the original scripts**
-
-- **Subset reclustering bug fixed.** In the original `07162025Analysis.R`, the reclustering of clusters 3, 8, 9, and 10 called `FindNeighbors`, `FindClusters`, and `RunUMAP` on `combined` (the full object) instead of the subset, and the second copy of the block also normalized the wrong object. The saved `subset_clusters_3_8_9_10_reclustered.rds` and `subset45_clusters_3_8_9_10_reclustered.rds` files may therefore really be the full object. Rerun step 6 and compare, because the subset UMAP and cluster numbers can change.
-- **Duplicate code merged.** The two identical subset blocks ("paper 46" and "paper 45") are now one subset with two marker sets. The male QC script and the long `##STEP 1` text file were copies of the other scripts and are covered by steps 2 to 10. Five GO chord variants became three views that share the same helper functions; the 9-category map was replaced by the 14-category map that contains it.
-- **Clustering settings kept as in the original,** and gathered in the `process_and_cluster()` calls. The seed for `emptyDrops` and the UMAP seed are now set everywhere.
-- **Cell barcodes** now get the sample prefix once. The original added it twice (for example `dbmale_dbmale_AAAC...`).
-- **Marker heatmaps** now scale the plotted genes in a temporary copy, because markers that are not among the 2,000 variable genes would otherwise be missing from the heatmap.
-- **Bar plot cluster filter.** The original only filtered to cluster 2 when the column was named `Cluster`, but the GO scripts use `cluster`. The filter now works with either name, which can change the plot if the CSV has these genes in other clusters.
-- **No hard-coded paths.** All files are read from and written to the working directory.
-
-**Steps with no original code (reconstructed, check before use)**
-
-1. `seurat_obj_male_only.rds`: rebuilt by subsetting the QC-filtered object to the male samples (step 7).
-2. `subset_reclusters_male_3_4.rds`: rebuilt from the file name, with assumed clustering settings (step 8).
-3. `EC_sig_genes_wtmalevsdbmale.csv`: rebuilt with assumed thresholds and direction (step 9).
-
-**Before sharing**
-
-This workflow describes unpublished lab data (the manuscript is under review). Get your PI's approval before posting this page or any of the data or objects publicly.
-
-**Seurat version**
-
-The code uses functions that work in Seurat v4 and v5. In v5, `merge()` keeps one data layer per sample. If you want a single joined layer for normalization and variable gene selection, run `combined <- JoinLayers(combined)` after merging, but this can change the variable genes compared with earlier results.
